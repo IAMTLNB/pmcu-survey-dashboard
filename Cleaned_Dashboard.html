@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PMCU Value Survey Dashboard 2026</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Sarabun', 'Segoe UI', sans-serif; background: #f0f4f8; color: #1a202c; font-size: 14px; }
+  header { background: linear-gradient(135deg, #1a3a5c 0%, #2d6a9f 100%); color: white; padding: 20px 28px; }
+  header h1 { font-size: 22px; font-weight: 700; }
+  header p { font-size: 13px; opacity: 0.85; margin-top: 4px; }
+  .container { max-width: 1280px; margin: 0 auto; padding: 20px 16px; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 20px; background: white; padding: 8px; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  .tab { padding: 8px 16px; border-radius: 7px; border: none; cursor: pointer; font-size: 13px; font-weight: 600; background: #f0f4f8; color: #4a5568; transition: all .2s; }
+  .tab.active { background: #2d6a9f; color: white; }
+  .tab:hover:not(.active) { background: #e2e8f0; }
+  .section { display: none; }
+  .section.active { display: block; }
+  .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .metric-card { background: white; border-radius: 10px; padding: 16px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.08); border-top: 4px solid #2d6a9f; }
+  .metric-card .val { font-size: 28px; font-weight: 700; color: #2d6a9f; }
+  .metric-card .lbl { font-size: 12px; color: #718096; margin-top: 4px; }
+  .card { background: white; border-radius: 10px; padding: 20px; box-shadow: 0 1px 4px rgba(0,0,0,.08); margin-bottom: 16px; }
+  .card h3 { font-size: 15px; font-weight: 700; color: #1a3a5c; margin-bottom: 14px; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  canvas { max-height: 320px; }
+  .filter-bar { background: white; border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  .filter-bar label { font-size: 13px; font-weight: 600; color: #4a5568; }
+  select { padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e0; font-size: 13px; background: #f7fafc; }
+  .score-bar { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
+  .score-bar .q-label { width: 200px; font-size: 12px; color: #4a5568; flex-shrink: 0; }
+  .score-bar .bar-wrap { flex: 1; background: #e2e8f0; border-radius: 4px; height: 18px; position: relative; }
+  .score-bar .bar-fill { height: 100%; border-radius: 4px; transition: width .4s; }
+  .score-bar .score-val { width: 36px; text-align: right; font-size: 12px; font-weight: 700; color: #2d3748; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; margin-left: 4px; }
+  .badge.red { background: #fed7d7; color: #c53030; }
+  .badge.green { background: #c6f6d5; color: #276749; }
+  .badge.yellow { background: #fefcbf; color: #744210; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { background: #ebf4ff; color: #1a3a5c; padding: 8px 10px; text-align: left; font-weight: 700; }
+  td { padding: 7px 10px; border-bottom: 1px solid #e2e8f0; }
+  tr:hover td { background: #f7fafc; }
+  .theme-box { border-left: 4px solid #2d6a9f; padding: 10px 14px; background: #ebf4ff; border-radius: 0 8px 8px 0; margin-bottom: 10px; }
+  .theme-box.warn { border-color: #e53e3e; background: #fff5f5; }
+  .theme-box h4 { font-size: 13px; font-weight: 700; color: #1a3a5c; }
+  .theme-box p { font-size: 12px; color: #4a5568; margin-top: 4px; }
+  .theme-box .quote { font-style: italic; color: #718096; font-size: 11px; margin-top: 6px; border-left: 2px solid #bee3f8; padding-left: 8px; }
+  .outlier-row { padding: 8px 10px; border-radius: 6px; margin-bottom: 6px; display: flex; align-items: flex-start; gap: 10px; }
+  .outlier-row.lo { background: #fff5f5; border-left: 3px solid #e53e3e; }
+  .outlier-row.hi { background: #f0fff4; border-left: 3px solid #38a169; }
+  .insight-box { background: #fffbeb; border: 1px solid #f6e05e; border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
+  .insight-box h4 { font-size: 13px; font-weight: 700; color: #744210; }
+  .insight-box p { font-size: 12px; color: #975a16; margin-top: 4px; }
+  .conflict-box { background: #fff5f5; border: 1px solid #fc8181; border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
+  .conflict-box h4 { font-size: 13px; font-weight: 700; color: #c53030; }
+  .conflict-box p { font-size: 12px; color: #742a2a; margin-top: 4px; }
+  @media (max-width: 700px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } .score-bar .q-label { width: 120px; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📊 PMCU Value Survey Dashboard 2026</h1>
+  <p>ผลการวิเคราะห์ข้อมูลทั้งหมด · N = 296 คน · สำรวจ พ.ค. 2026</p>
+</header>
+
+<div class="container">
+
+<!-- SUMMARY METRICS -->
+<div class="summary-grid" style="margin-top:16px;">
+  <div class="metric-card"><div class="val">296</div><div class="lbl">ผู้ตอบแบบสอบถาม</div></div>
+  <div class="metric-card"><div class="val">27</div><div class="lbl">หน่วยงาน (BU)</div></div>
+  <div class="metric-card"><div class="val" style="color:#276749;">5.38</div><div class="lbl">คะแนนสูงสุด: ความภาคภูมิใจในพันธกิจ (Q18)</div></div>
+  <div class="metric-card"><div class="val" style="color:#c53030;">2.78</div><div class="lbl">คะแนนต่ำสุด: ความชัดเจนเส้นทางอาชีพ (Q10)</div></div>
+  <div class="metric-card"><div class="val" style="color:#276749;">92.2%</div><div class="lbl">พร้อมร่วมเปลี่ยนแปลง (ยินดี+แล้วแต่งาน)</div></div>
+  <div class="metric-card"><div class="val">74.6%</div><div class="lbl">อายุงาน > 7 ปี</div></div>
+</div>
+
+<!-- TABS -->
+<div class="tabs">
+  <button class="tab active" onclick="showTab('demo')">👥 Demographics</button>
+  <button class="tab" onclick="showTab('org')">🏢 ภาพองค์กร (Q6–Q18)</button>
+  <button class="tab" onclick="showTab('behavior')">⭐ พฤติกรรมที่อยากเห็น (Q19)</button>
+  <button class="tab" onclick="showTab('qualitative')">💬 Open Text (Q21/Q22)</button>
+  <button class="tab" onclick="showTab('change')">🚀 ความพร้อมเปลี่ยนแปลง (Q23)</button>
+  <button class="tab" onclick="showTab('outliers')">⚠️ Outlier Analysis</button>
+  <button class="tab" onclick="showTab('findings')">🔍 สรุป Findings</button>
+</div>
+
+<!-- ======= SECTION: DEMOGRAPHICS ======= -->
+<div id="tab-demo" class="section active">
+  <div class="grid-2">
+    <div class="card"><h3>การกระจาย BU (Top 15)</h3><canvas id="chartBU"></canvas></div>
+    <div class="card"><h3>ระดับตำแหน่ง</h3><canvas id="chartLevel"></canvas></div>
+  </div>
+  <div class="grid-2">
+    <div class="card"><h3>อายุงาน</h3><canvas id="chartTenure"></canvas></div>
+    <div class="card"><h3>เพศ</h3><canvas id="chartGender"></canvas></div>
+  </div>
+</div>
+
+<!-- ======= SECTION: ORG IMAGE ======= -->
+<div id="tab-org" class="section">
+  <div class="filter-bar">
+    <label>กรอง BU:</label>
+    <select id="filterBU" onchange="renderOrgCharts()">
+      <option value="all">ทั้งหมด</option>
+    </select>
+    <label>กรองระดับ:</label>
+    <select id="filterLevel" onchange="renderOrgCharts()">
+      <option value="all">ทั้งหมด</option>
+    </select>
+  </div>
+  <div class="card">
+    <h3>คะแนนเฉลี่ย Q6–Q18 (1–7) เรียงจากสูงไปต่ำ</h3>
+    <canvas id="chartScaleOverall" style="max-height:380px;"></canvas>
+  </div>
+  <div class="grid-2">
+    <div class="card"><h3>เปรียบเทียบตาม BU (เลือก 3 ข้อที่น่าห่วง)</h3><canvas id="chartBURadar"></canvas></div>
+    <div class="card"><h3>เปรียบเทียบตามระดับ (Q10, Q11, Q14, Q16r)</h3><canvas id="chartLevelScale"></canvas></div>
+  </div>
+</div>
+
+<!-- ======= SECTION: BEHAVIOR ======= -->
+<div id="tab-behavior" class="section">
+  <div class="card">
+    <h3>B1–B16: คะแนน Weighted (rank1=5 pts ถึง rank5=1 pt) · เรียงจากสูงไปต่ำ</h3>
+    <canvas id="chartBehavior" style="max-height:400px;"></canvas>
+  </div>
+  <div class="card">
+    <h3>สัดส่วนคนที่เลือกพฤติกรรมแต่ละข้อ (%)</h3>
+    <canvas id="chartBehaviorPct" style="max-height:400px;"></canvas>
+  </div>
+</div>
+
+<!-- ======= SECTION: QUALITATIVE ======= -->
+<div id="tab-qualitative" class="section">
+  <div class="grid-2">
+    <div class="card">
+      <h3>Q21 — สิ่งที่ PMCU ทำได้ดี (Thematic Analysis)</h3>
+      <canvas id="chartQ21Themes"></canvas>
+      <div style="margin-top:14px;">
+        <div class="theme-box"><h4>TH1: สวัสดิการ & โบนัสประจำปี (~45%)</h4><p class="quote">"โบนัสทุกปี ขอให้รักษาไว้ ห้ามยุบ 555" / "สวัสดิการและความมั่นคงถือเป็นสิ่งสำคัญ"</p></div>
+        <div class="theme-box"><h4>TH2: ความอบอุ่น สายสัมพันธ์พี่น้อง (~20%)</h4><p class="quote">"ทำงานแบบเป็นพี่เป็นน้อง" / "สิ่งที่เคยมีคือความรักกันของพนักงาน แต่ตอนนี้ไม่มีอีกแล้ว"</p></div>
+        <div class="theme-box"><h4>TH3: พันธกิจเพื่อจุฬา/สังคม/การศึกษา (~18%)</h4><p class="quote">"PMCU หารายได้สนับสนุนการศึกษา เป็นสิ่งที่ต้องโชว์ให้มากขึ้น"</p></div>
+        <div class="theme-box"><h4>TH4: ความมั่นคง/ไม่ตัดเงินเดือนวิกฤต (~12%)</h4><p class="quote">"ไม่ลดเงินเดือนแม้ช่วงโควิด ทำให้รู้สึกปลอดภัยและอุ่นใจ"</p></div>
+        <div class="theme-box"><h4>TH5: กิจกรรมองค์กร/สัมมนา (~8%)</h4><p class="quote">"กิจกรรมทำให้รู้จักกัน แม้ไม่เคยทำงานด้วยกัน"</p></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Q22 — อยากเปลี่ยนอะไรแค่อย่างเดียว (Thematic Analysis)</h3>
+      <canvas id="chartQ22Themes"></canvas>
+      <div style="margin-top:14px;">
+        <div class="theme-box warn"><h4>TC1: ระบบอุปถัมภ์/ความไม่ยุติธรรมในการประเมิน (~22%)</h4><p class="quote">"เปลี่ยนจากระบบอุปถัมภ์เป็นระบบคุณธรรม" / "ล็อคมงคนได้ A ทุกปี ทำงานหนักแค่ไหนก็ไม่เคยถูกเลือก"</p></div>
+        <div class="theme-box warn"><h4>TC2: ขั้นตอนช้า/ระเบียบราชการ (~20%)</h4><p class="quote">"โครงการที่ควรเสร็จ 1 เดือน ใช้เวลา 6 เดือน เพราะรอตัดสินใจ" / "เอาระบบราชการที่ช้าออกไป"</p></div>
+        <div class="theme-box warn"><h4>TC3: ผู้บริหาร/โครงสร้างองค์กรไม่เหมาะ (~18%)</h4><p class="quote">"บางคนไต่มาได้เพราะอยู่นาน ไม่มี leadership" / "เปลี่ยนผู้บริหาร"</p></div>
+        <div class="theme-box warn"><h4>TC4: ความชัดเจนเส้นทางอาชีพ/การประเมินโปร่งใส (~15%)</h4><p class="quote">"ไม่รู้ด้วยซ้ำว่าเงินเดือนตัวเองตัน" / "อยากทราบผลการประเมินของตัวเองเป็นรายปี"</p></div>
+        <div class="theme-box warn"><h4>TC5: ค่าตอบแทน/เงินเดือน/สวัสดิการ (~12%)</h4><p class="quote">"ปรับฐานเงินเดือนตามค่าครองชีพ" / "คนใหม่บางคนเข้ามาได้เงินเดือนมากกว่าคนเดิมในตำแหน่งเดียวกัน"</p></div>
+        <p style="font-size:11px;color:#718096;margin-top:10px;">Themes รอง: การสื่อสารภายใน (~8%), HR ต้องปรับปรุง (~6%), เทคโนโลยี/ดิจิทัล (~5%)</p>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Cross-reference: Themes ที่ปรากฏซ้ำข้ามคำถาม (น้ำหนักสูง)</h3>
+    <table>
+      <tr><th>Theme</th><th>Q21 (ทำได้ดี)</th><th>Q22 (อยากเปลี่ยน)</th><th>Quantitative</th><th>น้ำหนัก</th></tr>
+      <tr><td>ระบบอุปถัมภ์/ความไม่ยุติธรรม</td><td>—</td><td>✅ TC1 (อันดับ 1)</td><td>Q15r=3.07 🔴</td><td><span class="badge red">สูงมาก</span></td></tr>
+      <tr><td>ความชัดเจนเส้นทางอาชีพ</td><td>—</td><td>✅ TC4</td><td>Q10=2.78 🔴</td><td><span class="badge red">สูง</span></td></tr>
+      <tr><td>ข้อมูลรั่ว/ไม่ลับ</td><td>—</td><td>✅ ปรากฏใน TC1</td><td>Q16r=2.80 🔴</td><td><span class="badge red">สูง</span></td></tr>
+      <tr><td>สวัสดิการ/โบนัส</td><td>✅ TH1 (อันดับ 1)</td><td>✅ TC5</td><td>Q18=5.38 ✅</td><td><span class="badge yellow">สอดคล้อง-ขัดแย้ง</span></td></tr>
+      <tr><td>พันธกิจจุฬา/ภูมิใจ</td><td>✅ TH3</td><td>—</td><td>Q18=5.38 ✅</td><td><span class="badge green">จุดแข็ง</span></td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- ======= SECTION: CHANGE READINESS ======= -->
+<div id="tab-change" class="section">
+  <div class="grid-2">
+    <div class="card"><h3>Q23 ภาพรวม: ความพร้อมเข้าร่วมทีมเปลี่ยนแปลง</h3><canvas id="chartQ23Overall"></canvas></div>
+    <div class="card"><h3>Q23 แยกตามระดับ</h3><canvas id="chartQ23Level"></canvas></div>
+  </div>
+  <div class="card">
+    <h3>Q23 แยกตาม BU (Top 10)</h3>
+    <canvas id="chartQ23BU" style="max-height:360px;"></canvas>
+  </div>
+</div>
+
+<!-- ======= SECTION: OUTLIERS ======= -->
+<div id="tab-outliers" class="section">
+  <div class="card">
+    <h3>⚠️ Outlier Pattern ที่น่าสนใจ (±1.5 SD)</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+      <div class="insight-box"><h4>🔴 ฝ่ายบัญชี + ฝ่ายการเงิน — outlier ลบซ้ำหลายข้อ</h4><p>ทั้งสอง BU ต่ำกว่า mean ใน Q10, Q11, Q15r, Q16r พร้อมกัน ฝ่ายบัญชียังมี Q7 (ทีมเวิร์ค) outlier ต่ำ 36% ใน Q22 มีคนเรียกร้อง "เปลี่ยนผู้บริหารฝ่ายบัญชี" ถึง 2 ราย</p></div>
+      <div class="insight-box"><h4>✅ ฝ่ายวิศวกรรมระบบ — outlier บวกซ้ำหลายข้อ</h4><p>สูงกว่า mean ใน Q10, Q11, Q14, Q16r และ Q23 ยินดีเข้าร่วม 62.5% อาจสะท้อนผู้นำที่แข็งแกร่งหรือวัฒนธรรมทีมที่ดี (ข้อสังเกต — ต้องการข้อมูลเพิ่ม)</p></div>
+      <div class="insight-box"><h4>⚠️ ผู้อำนวยการฝ่าย — สวนทาง Q23</h4><p>"ไม่ประสงค์+ยังไม่พร้อม" 33.3% — สูงที่สุดในทุกระดับ สวนทางกับผู้บริหารสูง (100% ยินดี) อาจสร้าง "frozen middle" ในการขับเคลื่อนการเปลี่ยนแปลง</p></div>
+      <div class="insight-box"><h4>📊 BU สยามสแควร์วัน — ความแตกต่างภายใน BU สูง</h4><p>Q6 มีทั้ง outlier สูง (16%) และ outlier ต่ำ (10%) ในเวลาเดียวกัน ชี้ว่าคนใน BU เดียวกันมีประสบการณ์ต่างกันมาก (SD สูง)</p></div>
+    </div>
+    <h3 style="margin-top:8px;">ตารางสรุป Outliers ทุกข้อ</h3>
+    <table id="outlierTable">
+      <tr><th>ข้อ</th><th>ประเด็น</th><th>Mean</th><th>SD</th><th>Low outliers</th><th>High outliers</th><th>BU ที่โดดเด่น (Low)</th></tr>
+    </table>
+  </div>
+</div>
+
+<!-- ======= SECTION: FINDINGS ======= -->
+<div id="tab-findings" class="section">
+  <div class="card">
+    <h3>📋 Descriptive Summary — Quantitative</h3>
+    <div class="grid-2">
+      <div>
+        <b style="color:#276749;">จุดแข็ง (คะแนน > 4.5)</b>
+        <ul style="margin:8px 0 0 16px;font-size:13px;line-height:1.8;">
+          <li><b>Q18 ความภาคภูมิใจในพันธกิจ (5.38)</b> — สูงสุด เป็น anchor ขององค์กร</li>
+          <li><b>Q9 การจัดการกฎระเบียบเชิงสร้างสรรค์ (5.03)</b> — คนรู้สึกว่าพอหาทางออกในกฎได้</li>
+          <li><b>Q7 ทีมเวิร์คในแผนก (4.86)</b> — ภายในแผนกยังทำงานเป็นทีมได้</li>
+          <li><b>Q12 คุณภาพผู้นำ (4.59)</b> — ผู้นำโดยรวมรับฟังและ feedback ได้</li>
+        </ul>
+      </div>
+      <div>
+        <b style="color:#c53030;">จุดอ่อนวิกฤต (คะแนน < 3.5)</b>
+        <ul style="margin:8px 0 0 16px;font-size:13px;line-height:1.8;">
+          <li><b>Q10 ความชัดเจนเส้นทางอาชีพ (2.78)</b> — ต่ำสุด คนไม่รู้จะเติบโตอย่างไร</li>
+          <li><b>Q16r การรักษาความลับ (2.80)</b> — ข้อมูลรั่วไหลสูง ไม่ไว้ใจกัน</li>
+          <li><b>Q15r ค่าตามผลงาน/merit (3.07)</b> — ระบบอุปถัมภ์ถูกรับรู้ชัดเจน</li>
+          <li><b>Q14 ความต่อเนื่องทิศทาง (3.26)</b> — นโยบายเปลี่ยนบ่อยตามผู้บริหาร</li>
+          <li><b>Q17r ภูมิใจ > มั่นคง (3.28)</b> — คนอยู่เพราะมั่นคงมากกว่าภูมิใจ</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>📋 Descriptive Summary — Qualitative</h3>
+    <div class="grid-2">
+      <div>
+        <b style="color:#276749;">Q21 สิ่งที่คนรักที่สุด</b>
+        <p style="font-size:12px;margin-top:6px;line-height:1.7;">สวัสดิการ/โบนัส (~45%) เป็นอันดับ 1 รองลงมาคือสายสัมพันธ์ความเป็นพี่น้อง (แต่หลายคนบอกว่าหายไปแล้ว) และพันธกิจเพื่อจุฬา/สังคม ความมั่นคงไม่ตัดเงินเดือนช่วงวิกฤต และกิจกรรมองค์กร</p>
+      </div>
+      <div>
+        <b style="color:#c53030;">Q22 สิ่งที่คนเจ็บปวดมากที่สุด</b>
+        <p style="font-size:12px;margin-top:6px;line-height:1.7;">ระบบอุปถัมภ์/ไม่ยุติธรรม (~22%) อันดับ 1 รองลงมาคือขั้นตอนช้า/ระเบียบราชการ ผู้บริหารไม่เหมาะสม ไม่รู้เส้นทางอาชีพ และค่าตอบแทนไม่เหมาะกับค่าครองชีพ</p>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>🔍 Inferential Summary</h3>
+    <div style="margin-bottom:12px;">
+      <div class="insight-box">
+        <h4>จาก Quantitative: กลุ่มที่ Q17r ต่ำ (อยู่เพราะมั่นคง) มักมี Q11 ต่ำ (ไม่ยุติธรรม) ด้วย</h4>
+        <p>ชี้ว่าความรู้สึกว่าระบบไม่ยุติธรรมอาจเป็นสาเหตุสำคัญที่ทำให้ pride ไม่แปลงเป็น commitment เต็มที่ (ข้อสังเกต — ต้องการ correlation analysis เพิ่มเติมก่อนสรุป)</p>
+      </div>
+      <div class="insight-box">
+        <h4>จาก Qualitative: TC1 (ระบบอุปถัมภ์) ปรากฏใน Q22 อันดับ 1 และสอดคล้องกับ Q15r=3.07</h4>
+        <p>quantitative กับ qualitative <b>สอดคล้องกัน</b> ชัดเจน — ระบบอุปถัมภ์เป็นปัญหาที่คนรับรู้แบบ "รู้กันอยู่แล้ว" ไม่ใช่ข้อสังเกต</p>
+      </div>
+      <div class="conflict-box">
+        <h4>⚡ จุดที่ขัดแย้ง: Q18 สูง (5.38) แต่ Q17r ต่ำ (3.28)</h4>
+        <p>คนภาคภูมิใจในพันธกิจ (Q18) แต่ตัวเองยังอยู่เพราะมั่นคงมากกว่าภูมิใจ (Q17r ต่ำ) — ชี้ว่า pride ยังไม่แปลงเป็น commitment เต็มที่ อาจเพราะปัจจัยระบบ (อุปถัมภ์/ไม่ยุติธรรม) กัดกร่อน</p>
+      </div>
+      <div class="conflict-box">
+        <h4>⚡ B5 (กล้าพูดตรงๆ) เลือกน้อยสุดใน Q19 แต่ Q22 พูดตรงๆ มาก</h4>
+        <p>คนไม่เลือก B5 ว่าอยากเห็น อาจสะท้อน psychological safety ต่ำในที่ประชุม แต่ anonymous survey พูดได้อย่างเปิดเผย (ข้อสังเกต)</p>
+      </div>
+    </div>
+    <div style="background:#f7fafc;border-radius:8px;padding:12px;font-size:12px;color:#4a5568;">
+      <b>หมายเหตุ:</b> ข้อมูลนี้เป็น cross-sectional survey ไม่สามารถสรุปเหตุและผลได้ · ตัวเลขสะท้อนการรับรู้ ไม่ใช่ความเป็นจริงสมบูรณ์ · BU ที่มีขนาดน้อยกว่า 6 คนควรตีความด้วยความระมัดระวัง
+    </div>
+  </div>
+  <div class="card">
+    <h3>🎯 ข้อสังเกตที่ควร Investigate ต่อ</h3>
+    <table>
+      <tr><th>#</th><th>ประเด็น</th><th>หลักฐาน</th><th>สถานะ</th></tr>
+      <tr><td>1</td><td>ฝ่ายบัญชีและฝ่ายการเงินมีปัญหาซ้ำซ้อนหลายมิติ</td><td>Q10, Q11, Q15r, Q16r ต่ำพร้อมกัน + Q22 ร้องขอเปลี่ยนผู้บริหาร</td><td><span class="badge red">ต้องการข้อมูลเพิ่ม</span></td></tr>
+      <tr><td>2</td><td>ผู้อำนวยการฝ่าย resistance สูงต่อการเปลี่ยนแปลง</td><td>Q23 "ไม่ประสงค์+ยังไม่พร้อม" 33.3% สวนทางกับผู้บริหารสูง</td><td><span class="badge red">ต้องการข้อมูลเพิ่ม</span></td></tr>
+      <tr><td>3</td><td>ฝ่ายวิศวกรรมระบบทำไมถึงโดดเด่นทิศบวก?</td><td>สูงกว่า mean ใน 5+ ข้อ อาจมีผู้นำหรือวัฒนธรรมต่างออกไป</td><td><span class="badge yellow">ข้อสังเกต</span></td></tr>
+      <tr><td>4</td><td>ความสัมพันธ์ระหว่าง Q17r กับ Q11</td><td>คนที่อยู่เพราะมั่นคงมักมองว่าการประเมินไม่ยุติธรรมด้วยหรือไม่?</td><td><span class="badge yellow">ต้องวิเคราะห์ correlation</span></td></tr>
+      <tr><td>5</td><td>Psychological safety — ทำไม B5 เลือกน้อย?</td><td>เลือกน้อยสุดใน Q19 แต่ Q22 พูดตรงๆ เยอะ</td><td><span class="badge yellow">ข้อสังเกต</span></td></tr>
+    </table>
+  </div>
+</div>
+
+</div><!-- end container -->
+
+<script>
+// ============= EMBEDDED DATA =============
+const DATA = {
+  N: 296,
+  scale_stats: {"Q6":{"mean":4.54,"sd":1.56,"label":"แรงจูงใจอยู่กับ PMCU"},"Q7":{"mean":4.86,"sd":1.76,"label":"ทีมเวิร์คในแผนก"},"Q8":{"mean":4.08,"sd":1.70,"label":"ประสานงานข้าม BU"},"Q9":{"mean":5.03,"sd":1.65,"label":"การจัดการกฎระเบียบ"},"Q10":{"mean":2.78,"sd":1.76,"label":"ความชัดเจนเส้นทางอาชีพ"},"Q11":{"mean":3.75,"sd":1.71,"label":"ความยุติธรรม การประเมิน"},"Q12":{"mean":4.59,"sd":1.74,"label":"คุณภาพผู้นำ"},"Q13":{"mean":3.66,"sd":1.75,"label":"กิจกรรมสร้างความสัมพันธ์"},"Q14":{"mean":3.26,"sd":1.54,"label":"ความต่อเนื่องทิศทางองค์กร"},"Q15r":{"mean":3.07,"sd":1.52,"label":"ค่าตามผลงาน (merit)"},"Q16r":{"mean":2.80,"sd":1.45,"label":"การรักษาความลับ"},"Q17r":{"mean":3.28,"sd":1.36,"label":"ภูมิใจ > มั่นคง"},"Q18":{"mean":5.38,"sd":1.26,"label":"ความภาคภูมิใจในพันธกิจ"}},
+  demographics: {
+    bu: {"BU สยามสแควร์วัน":31,"BU สยามสแควร์":24,"ฝ่ายวิศวกรรมระบบ":24,"ส่วนธุรการกลาง":18,"BU จัตุรัสจามจุรี":18,"BU สวนหลวงสามย่าน":18,"ฝ่ายการเงิน":14,"BU สวนหลวงสแควร์":14,"ฝ่ายบัญชี":14,"ส่วนเทคโนโลยีสารสนเทศ":12,"ส่วนสื่อสารองค์กรและสนับสนุนการตลาด":11,"ส่วนกิจกรรมและองค์กรสัมพันธ์":11,"BU สยามสเคปและสยามกิตติ์":9,"ส่วนพัฒนาธุรกิจและ PPP":9,"BU ตลาดสามย่าน":6},
+    level: {"พนักงานปฏิบัติการ":242,"หัวหน้าแผนก / ผู้จัดการส่วน":41,"ผู้อำนวยการฝ่าย / ผู้ช่วยผู้อำนวยการ":9,"ผู้บริหารระดับสูง":3,"ไม่ระบุ":1},
+    tenure: {"มากกว่า 10 ปี":178,"7-10 ปี":43,"น้อยกว่า 1 ปี":31,"1-3 ปี":23,"4-6 ปี":20,"ไม่ระบุ":1},
+    gender: {"หญิง":126,"ชาย":121,"ไม่ระบุ":44,"อื่น ๆ":5}
+  },
+  bu_scale: {
+    "BU สยามสแควร์วัน": {n:31,Q6:4.58,Q7:4.45,Q8:3.77,Q9:4.55,Q10:3.39,Q11:4.23,Q12:5.06,Q13:3.97,Q14:3.77,Q15r:3.06,Q16r:3.19,Q17r:3.06,Q18:5.42},
+    "BU สยามสแควร์": {n:24,Q6:4.83,Q7:4.67,Q8:3.92,Q9:5.08,Q10:3.08,Q11:3.96,Q12:4.63,Q13:3.21,Q14:3.58,Q15r:2.96,Q16r:2.62,Q17r:3.54,Q18:5.50},
+    "ฝ่ายวิศวกรรมระบบ": {n:24,Q6:4.83,Q7:5.50,Q8:5.21,Q9:5.75,Q10:4.21,Q11:4.50,Q12:5.08,Q13:4.00,Q14:4.17,Q15r:2.92,Q16r:3.42,Q17r:3.33,Q18:5.58},
+    "ส่วนธุรการกลาง": {n:18,Q6:4.39,Q7:4.94,Q8:3.94,Q9:5.17,Q10:2.72,Q11:3.61,Q12:4.17,Q13:3.33,Q14:3.11,Q15r:3.11,Q16r:3.28,Q17r:3.00,Q18:5.17},
+    "BU จัตุรัสจามจุรี": {n:18,Q6:4.78,Q7:4.39,Q8:3.72,Q9:4.83,Q10:2.78,Q11:3.78,Q12:4.56,Q13:3.67,Q14:3.72,Q15r:3.44,Q16r:2.50,Q17r:3.06,Q18:5.56},
+    "BU สวนหลวงสามย่าน": {n:18,Q6:4.72,Q7:5.22,Q8:4.06,Q9:5.00,Q10:2.56,Q11:3.67,Q12:4.61,Q13:3.61,Q14:3.00,Q15r:2.61,Q16r:1.89,Q17r:3.44,Q18:5.44},
+    "ฝ่ายการเงิน": {n:14,Q6:3.64,Q7:4.71,Q8:3.86,Q9:4.29,Q10:1.57,Q11:2.79,Q12:3.57,Q13:3.29,Q14:3.00,Q15r:2.36,Q16r:1.86,Q17r:3.07,Q18:5.00},
+    "BU สวนหลวงสแควร์": {n:14,Q6:4.86,Q7:5.29,Q8:4.50,Q9:5.43,Q10:3.21,Q11:4.14,Q12:4.71,Q13:4.29,Q14:3.14,Q15r:3.43,Q16r:3.07,Q17r:3.50,Q18:5.57},
+    "ฝ่ายบัญชี": {n:14,Q6:4.43,Q7:3.57,Q8:4.07,Q9:4.50,Q10:2.00,Q11:2.64,Q12:4.00,Q13:3.57,Q14:2.71,Q15r:2.14,Q16r:1.79,Q17r:3.29,Q18:5.14},
+    "ส่วนเทคโนโลยีสารสนเทศ": {n:12,Q6:4.58,Q7:5.17,Q8:4.42,Q9:4.83,Q10:1.92,Q11:3.08,Q12:4.58,Q13:2.67,Q14:2.67,Q15r:2.83,Q16r:2.58,Q17r:3.58,Q18:5.50},
+    "ส่วนสื่อสารองค์กรฯ": {n:11,Q6:4.00,Q7:3.45,Q8:3.09,Q9:3.82,Q10:1.91,Q11:3.09,Q12:3.55,Q13:3.27,Q14:2.73,Q15r:3.18,Q16r:2.73,Q17r:3.64,Q18:4.82},
+    "ส่วนกิจกรรมและองค์กรสัมพันธ์": {n:11,Q6:3.64,Q7:4.91,Q8:3.91,Q9:5.18,Q10:3.09,Q11:4.73,Q12:4.82,Q13:3.73,Q14:3.00,Q15r:3.36,Q16r:3.55,Q17r:2.73,Q18:5.36}
+  },
+  level_scale: {
+    "พนักงานปฏิบัติการ": {n:242,Q6:4.52,Q7:4.88,Q8:4.11,Q9:5.05,Q10:2.74,Q11:3.73,Q12:4.56,Q13:3.65,Q14:3.25,Q15r:3.04,Q16r:2.79,Q17r:3.30,Q18:5.37},
+    "หัวหน้าแผนก / ผู้จัดการส่วน": {n:41,Q6:4.59,Q7:4.76,Q8:3.95,Q9:4.98,Q10:2.90,Q11:3.76,Q12:4.73,Q13:3.66,Q14:3.27,Q15r:3.22,Q16r:2.85,Q17r:3.17,Q18:5.46},
+    "ผู้อำนวยการฝ่าย": {n:9,Q6:4.78,Q7:4.78,Q8:3.89,Q9:4.89,Q10:3.11,Q11:4.00,Q12:4.89,Q13:3.78,Q14:3.44,Q15r:3.11,Q16r:2.78,Q17r:3.22,Q18:5.33},
+    "ผู้บริหารระดับสูง": {n:3,Q6:3.00,Q7:1.33,Q8:2.00,Q9:3.00,Q10:1.67,Q11:1.33,Q12:4.00,Q13:2.33,Q14:4.00,Q15r:3.00,Q16r:3.33,Q17r:3.67,Q18:4.00}
+  },
+  behavior_data: [
+    {code:"B6",label:"รับผิดชอบงานจนสำเร็จ",weighted:544,count:152,pct:51.4,dim:"Accountability"},
+    {code:"B7",label:"ร่วมกันหาทางออกแม้มีข้อจำกัด",weighted:427,count:146,pct:49.3,dim:"Problem solving"},
+    {code:"B3",label:"ให้คุณค่ากับผลงานที่ทำได้จริง",weighted:364,count:114,pct:38.5,dim:"Merit orientation"},
+    {code:"B16",label:"ตัดสินใจบนข้อมูลและข้อเท็จจริง",weighted:342,count:112,pct:37.8,dim:"Evidence-based decision"},
+    {code:"B13",label:"ทำในสิ่งที่ถูกต้องแม้ไม่มีใครเห็น",weighted:314,count:107,pct:36.1,dim:"Integrity"},
+    {code:"B12",label:"ทำงานโดยคำนึงถึงผู้รับบริการ",weighted:327,count:102,pct:34.5,dim:"Service orientation"},
+    {code:"B9",label:"พัฒนาตัวเองอย่างต่อเนื่อง",weighted:305,count:100,pct:33.8,dim:"Self-development"},
+    {code:"B11",label:"ตัดสินใจและปรับตัวได้รวดเร็ว",weighted:232,count:81,pct:27.4,dim:"Agility"},
+    {code:"B10",label:"เข้าใจความสำคัญของงานตนเอง",weighted:252,count:75,pct:25.3,dim:"Role meaning"},
+    {code:"B4",label:"ใส่ใจและดูแลคนรอบข้าง",weighted:207,count:74,pct:25.0,dim:"Care and support"},
+    {code:"B1",label:"ช่วยกันทำงานข้ามแผนก",weighted:159,count:64,pct:21.6,dim:"Cross-functional"},
+    {code:"B2",label:"แชร์ข้อมูลให้ทีมรู้",weighted:179,count:59,pct:19.9,dim:"Info sharing"},
+    {code:"B14",label:"ดูแลทรัพย์สินองค์กรอย่างเจ้าของ",weighted:195,count:59,pct:19.9,dim:"Stewardship"},
+    {code:"B8",label:"ริเริ่มและกล้าลองสิ่งใหม่",weighted:177,count:57,pct:19.3,dim:"Initiative"},
+    {code:"B15",label:"พัฒนาองค์กรเพื่อคุณค่าต่อสังคม",weighted:144,count:49,pct:16.6,dim:"Social value"},
+    {code:"B5",label:"กล้าพูดตรง ๆ ในที่ประชุม",weighted:117,count:48,pct:16.2,dim:"Candor/Psych safety"}
+  ],
+  q23_overall: {"ยินดีอย่างยิ่ง":137,"เป็นไปได้ (ขึ้นอยู่กับว่าจะให้ทำอะไร)":136,"ไม่ประสงค์":18,"ยังไม่พร้อม":5},
+  q23_by_level: {
+    "พนักงานปฏิบัติการ": {"ยินดีอย่างยิ่ง":43.8,"เป็นไปได้ (ขึ้นอยู่กับว่าจะให้ทำอะไร)":48.3,"ไม่ประสงค์":6.2,"ยังไม่พร้อม":1.7},
+    "หัวหน้าแผนก / ผู้จัดการส่วน": {"ยินดีอย่างยิ่ง":58.5,"เป็นไปได้ (ขึ้นอยู่กับว่าจะให้ทำอะไร)":39.0,"ไม่ประสงค์":2.4,"ยังไม่พร้อม":0},
+    "ผู้อำนวยการฝ่าย / ผู้ช่วยผู้อำนวยการ": {"ยินดีอย่างยิ่ง":44.4,"เป็นไปได้ (ขึ้นอยู่กับว่าจะให้ทำอะไร)":22.2,"ไม่ประสงค์":22.2,"ยังไม่พร้อม":11.1},
+    "ผู้บริหารระดับสูง": {"ยินดีอย่างยิ่ง":100,"เป็นไปได้ (ขึ้นอยู่กับว่าจะให้ทำอะไร)":0,"ไม่ประสงค์":0,"ยังไม่พร้อม":0}
+  },
+  q23_by_bu: [
+    {name:"BU สยามสแควร์วัน",n:31,yes:61.3,maybe:38.7,no:0,notready:0},
+    {name:"ฝ่ายวิศวกรรมระบบ",n:24,yes:62.5,maybe:37.5,no:0,notready:0},
+    {name:"BU สยามสแควร์",n:24,yes:41.7,maybe:50.0,no:4.2,notready:4.2},
+    {name:"BU สวนหลวงสแควร์",n:14,yes:57.1,maybe:42.9,no:0,notready:0},
+    {name:"BU สวนหลวงสามย่าน",n:18,yes:55.6,maybe:33.3,no:11.1,notready:0},
+    {name:"BU จัตุรัสจามจุรี",n:18,yes:44.4,maybe:50.0,no:5.6,notready:0},
+    {name:"ส่วนธุรการกลาง",n:18,yes:44.4,maybe:33.3,no:16.7,notready:5.6},
+    {name:"ฝ่ายบัญชี",n:14,yes:42.9,maybe:57.1,no:0,notready:0},
+    {name:"ฝ่ายการเงิน",n:14,yes:21.4,maybe:57.1,no:21.4,notready:0},
+    {name:"ส่วนเทคโนโลยีสารสนเทศ",n:12,yes:25.0,maybe:66.7,no:8.3,notready:0}
+  ],
+  outlier_summary: [
+    {qid:"Q10",label:"ความชัดเจนเส้นทางอาชีพ",mean:2.78,sd:1.76,lo_n:0,hi_n:24,hi_bu:[["ฝ่ายวิศวกรรมระบบ",6],["BU สยามสแควร์วัน",5],["BU สยามสแควร์",3]]},
+    {qid:"Q11",label:"ความยุติธรรม การประเมิน",mean:3.75,sd:1.71,lo_n:41,hi_n:21,lo_bu:[["ฝ่ายบัญชี",5],["ฝ่ายการเงิน",3],["BU สวนหลวงสามย่าน",3]]},
+    {qid:"Q6",label:"แรงจูงใจอยู่กับ PMCU",mean:4.54,sd:1.56,lo_n:30,hi_n:36,lo_bu:[["ฝ่ายการเงิน",4],["ส่วนกิจกรรมฯ",3],["BU สยามสแควร์วัน",3]]},
+    {qid:"Q7",label:"ทีมเวิร์คในแผนก",mean:4.86,sd:1.76,lo_n:37,hi_n:0,lo_bu:[["ฝ่ายบัญชี",5],["BU จัตุรัสจามจุรี",4],["ส่วนสื่อสารองค์กรฯ",4]]},
+    {qid:"Q8",label:"ประสานงานข้าม BU",mean:4.08,sd:1.70,lo_n:28,hi_n:25,lo_bu:[["BU สยามสแควร์วัน",5],["BU จัตุรัสจามจุรี",4],["ส่วนสื่อสารองค์กรฯ",3]]},
+    {qid:"Q13",label:"กิจกรรมสร้างความสัมพันธ์",mean:3.66,sd:1.75,lo_n:41,hi_n:21,lo_bu:[["ส่วนเทคโนโลยีสารสนเทศ",5],["BU จัตุรัสจามจุรี",4],["BU สวนหลวงสามย่าน",4]]},
+    {qid:"Q14",label:"ความต่อเนื่องทิศทางองค์กร",mean:3.26,sd:1.54,lo_n:0,hi_n:23,hi_bu:[["BU สยามสแควร์วัน",7],["BU สยามสแควร์",4],["BU จัตุรัสจามจุรี",3]]},
+    {qid:"Q16r",label:"การรักษาความลับ",mean:2.80,sd:1.45,lo_n:0,hi_n:23,hi_bu:[["ฝ่ายวิศวกรรมและสถาปัตยกรรม",3],["ส่วนกิจกรรมฯ",3],["ฝ่ายวิศวกรรมระบบ",3]]},
+    {qid:"Q17r",label:"ภูมิใจ > มั่นคง",mean:3.28,sd:1.36,lo_n:41,hi_n:14,lo_bu:[["BU สยามสแควร์วัน",7],["ส่วนธุรการกลาง",3],["ฝ่ายการเงิน",3]]}
+  ]
+};
+
+// ============= HELPERS =============
+function getColor(mean) {
+  if (mean >= 4.5) return '#38a169';
+  if (mean >= 3.5) return '#d69e2e';
+  return '#e53e3e';
+}
+
+// ============= CHART INIT =============
+let charts = {};
+function destroyChart(id) { if (charts[id]) { charts[id].destroy(); delete charts[id]; } }
+
+function initDemoCharts() {
+  // BU Chart
+  const buKeys = Object.keys(DATA.demographics.bu).slice(0,15);
+  const buVals = buKeys.map(k => DATA.demographics.bu[k]);
+  destroyChart('chartBU');
+  charts['chartBU'] = new Chart(document.getElementById('chartBU'), {
+    type: 'bar',
+    data: { labels: buKeys, datasets: [{ label: 'จำนวน', data: buVals, backgroundColor: '#2d6a9f', borderRadius: 4 }] },
+    options: { indexAxis: 'y', responsive: true, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true } } }
+  });
+  // Level
+  destroyChart('chartLevel');
+  charts['chartLevel'] = new Chart(document.getElementById('chartLevel'), {
+    type: 'doughnut',
+    data: { labels: Object.keys(DATA.demographics.level), datasets: [{ data: Object.values(DATA.demographics.level), backgroundColor: ['#2d6a9f','#4299e1','#63b3ed','#90cdf4','#bee3f8'] }] },
+    options: { responsive: true, plugins: { legend: { position: 'right' } } }
+  });
+  // Tenure
+  const tenureOrder = ['น้อยกว่า 1 ปี','1-3 ปี','4-6 ปี','7-10 ปี','มากกว่า 10 ปี'];
+  destroyChart('chartTenure');
+  charts['chartTenure'] = new Chart(document.getElementById('chartTenure'), {
+    type: 'bar',
+    data: { labels: tenureOrder, datasets: [{ label: 'จำนวน', data: tenureOrder.map(k => DATA.demographics.tenure[k]||0), backgroundColor: '#2d6a9f', borderRadius: 4 }] },
+    options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+  });
+  // Gender
+  destroyChart('chartGender');
+  charts['chartGender'] = new Chart(document.getElementById('chartGender'), {
+    type: 'doughnut',
+    data: { labels: Object.keys(DATA.demographics.gender), datasets: [{ data: Object.values(DATA.demographics.gender), backgroundColor: ['#fc8181','#4299e1','#a0aec0','#68d391'] }] },
+    options: { responsive: true, plugins: { legend: { position: 'right' } } }
+  });
+}
+
+function renderOrgCharts() {
+  // Scale overall bar
+  const sorted = Object.entries(DATA.scale_stats).sort((a,b) => b[1].mean - a[1].mean);
+  const labels = sorted.map(([k,v]) => v.label);
+  const means = sorted.map(([k,v]) => v.mean);
+  const colors = means.map(m => getColor(m));
+  destroyChart('chartScaleOverall');
+  charts['chartScaleOverall'] = new Chart(document.getElementById('chartScaleOverall'), {
+    type: 'bar',
+    data: { labels, datasets: [{ label: 'Mean (1-7)', data: means, backgroundColor: colors, borderRadius: 4 }] },
+    options: { indexAxis: 'y', responsive: true, plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ` ${ctx.parsed.x.toFixed(2)}` } } }, scales: { x: { min: 0, max: 7, ticks: { stepSize: 1 } } } }
+  });
+  // BU Radar for concern items
+  const buNames = Object.keys(DATA.bu_scale).slice(0,8);
+  const radarItems = ['Q10','Q11','Q16r'];
+  const radarColors = ['#2d6a9f','#e53e3e','#38a169','#d69e2e','#9b2c2c','#276749','#744210','#2a4365'];
+  destroyChart('chartBURadar');
+  charts['chartBURadar'] = new Chart(document.getElementById('chartBURadar'), {
+    type: 'bar',
+    data: {
+      labels: radarItems.map(q => DATA.scale_stats[q].label),
+      datasets: buNames.map((name,i) => ({
+        label: name.length > 18 ? name.slice(0,18)+'…' : name,
+        data: radarItems.map(q => DATA.bu_scale[name][q]),
+        backgroundColor: radarColors[i]+'88', borderColor: radarColors[i], borderWidth: 1
+      }))
+    },
+    options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } }, scales: { y: { min: 0, max: 7 } } }
+  });
+  // Level scale
+  const levelNames = Object.keys(DATA.level_scale);
+  const levelItems = ['Q10','Q11','Q14','Q16r'];
+  const levelColors = ['#2d6a9f','#4299e1','#d69e2e','#e53e3e'];
+  destroyChart('chartLevelScale');
+  charts['chartLevelScale'] = new Chart(document.getElementById('chartLevelScale'), {
+    type: 'bar',
+    data: {
+      labels: levelItems.map(q => DATA.scale_stats[q].label),
+      datasets: levelNames.map((lv,i) => ({
+        label: lv.length > 20 ? lv.slice(0,20)+'…' : lv,
+        data: levelItems.map(q => DATA.level_scale[lv][q]),
+        backgroundColor: levelColors[i]+'99', borderColor: levelColors[i], borderWidth: 1
+      }))
+    },
+    options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } }, scales: { y: { min: 0, max: 7 } } }
+  });
+}
+
+function initBehaviorCharts() {
+  const sorted = [...DATA.behavior_data].sort((a,b) => b.weighted - a.weighted);
+  const labels = sorted.map(d => d.code+': '+d.label.slice(0,20)+(d.label.length>20?'…':''));
+  const weighted = sorted.map(d => d.weighted);
+  const pcts = sorted.map(d => d.pct);
+  const bColors = weighted.map((w,i) => i < 5 ? '#276749' : i < 10 ? '#d69e2e' : '#e53e3e');
+  destroyChart('chartBehavior');
+  charts['chartBehavior'] = new Chart(document.getElementById('chartBehavior'), {
+    type: 'bar',
+    data: { labels, datasets: [{ label: 'Weighted Score', data: weighted, backgroundColor: bColors, borderRadius: 4 }] },
+    options: { indexAxis: 'y', responsive: true, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true } } }
+  });
+  destroyChart('chartBehaviorPct');
+  charts['chartBehaviorPct'] = new Chart(document.getElementById('chartBehaviorPct'), {
+    type: 'bar',
+    data: { labels, datasets: [{ label: '% ที่เลือก', data: pcts, backgroundColor: bColors, borderRadius: 4 }] },
+    options: { indexAxis: 'y', responsive: true, plugins: { legend: { display: false } }, scales: { x: { min: 0, max: 60, ticks: { callback: v => v+'%' } } } }
+  });
+}
+
+function initQ23Charts() {
+  const q23Labels = ['ยินดีอย่างยิ่ง','เป็นไปได้ (แล้วแต่งาน)','ไม่ประสงค์','ยังไม่พร้อม'];
+  const q23Data = [137, 136, 18, 5];
+  destroyChart('chartQ23Overall');
+  charts['chartQ23Overall'] = new Chart(document.getElementById('chartQ23Overall'), {
+    type: 'doughnut',
+    data: { labels: q23Labels, datasets: [{ data: q23Data, backgroundColor: ['#276749','#3182ce','#e53e3e','#dd6b20'] }] },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+  });
+  // By level stacked
+  const levels = Object.keys(DATA.q23_by_level);
+  const q23Keys = ['ยินดีอย่างยิ่ง','เป็นไปได้ (ขึ้นอยู่กับว่าจะให้ทำอะไร)','ไม่ประสงค์','ยังไม่พร้อม'];
+  const lvColors = ['#276749','#3182ce','#e53e3e','#dd6b20'];
+  const shortLevels = levels.map(l => l.length>20?l.slice(0,20)+'…':l);
+  destroyChart('chartQ23Level');
+  charts['chartQ23Level'] = new Chart(document.getElementById('chartQ23Level'), {
+    type: 'bar',
+    data: {
+      labels: shortLevels,
+      datasets: q23Keys.map((k,i) => ({ label: k, data: levels.map(lv => DATA.q23_by_level[lv][k]||0), backgroundColor: lvColors[i], stack: 'stack' }))
+    },
+    options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } }, scales: { y: { stacked: true, max: 100, ticks: { callback: v => v+'%' } }, x: { stacked: true } } }
+  });
+  // By BU
+  const buQ23 = DATA.q23_by_bu;
+  destroyChart('chartQ23BU');
+  charts['chartQ23BU'] = new Chart(document.getElementById('chartQ23BU'), {
+    type: 'bar',
+    data: {
+      labels: buQ23.map(d => d.name.length>18?d.name.slice(0,18)+'…':d.name),
+      datasets: [
+        { label: 'ยินดีอย่างยิ่ง', data: buQ23.map(d=>d.yes), backgroundColor: '#276749', stack: 'stack' },
+        { label: 'เป็นไปได้', data: buQ23.map(d=>d.maybe), backgroundColor: '#3182ce', stack: 'stack' },
+        { label: 'ไม่ประสงค์', data: buQ23.map(d=>d.no), backgroundColor: '#e53e3e', stack: 'stack' },
+        { label: 'ยังไม่พร้อม', data: buQ23.map(d=>d.notready), backgroundColor: '#dd6b20', stack: 'stack' }
+      ]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10 } } }, scales: { y: { stacked: true, max: 100, ticks: { callback: v => v+'%' } }, x: { stacked: true } } }
+  });
+}
+
+function initQualCharts() {
+  const q21Labels = ['สวัสดิการ/โบนัส','ความสัมพันธ์พี่น้อง','พันธกิจจุฬา/สังคม','ความมั่นคง/ไม่ตัดเงินเดือน','กิจกรรมองค์กร'];
+  const q21Pcts = [45, 20, 18, 12, 8];
+  destroyChart('chartQ21Themes');
+  charts['chartQ21Themes'] = new Chart(document.getElementById('chartQ21Themes'), {
+    type: 'doughnut',
+    data: { labels: q21Labels, datasets: [{ data: q21Pcts, backgroundColor: ['#276749','#3182ce','#d69e2e','#6b46c1','#2c7a7b'] }] },
+    options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } } }
+  });
+  const q22Labels = ['ระบบอุปถัมภ์/ไม่ยุติธรรม','ขั้นตอนช้า/ระเบียบ','ผู้บริหารไม่เหมาะ','ไม่รู้เส้นทางอาชีพ','ค่าตอบแทน/เงินเดือน','การสื่อสาร/โปร่งใส','HR ต้องปรับปรุง','เทคโนโลยี/ดิจิทัล'];
+  const q22Pcts = [22, 20, 18, 15, 12, 8, 6, 5];
+  destroyChart('chartQ22Themes');
+  charts['chartQ22Themes'] = new Chart(document.getElementById('chartQ22Themes'), {
+    type: 'bar',
+    data: { labels: q22Labels, datasets: [{ label: '% ของ responses', data: q22Pcts, backgroundColor: '#e53e3e99', borderColor: '#e53e3e', borderWidth: 1, borderRadius: 4 }] },
+    options: { indexAxis: 'y', responsive: true, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, max: 30 } } }
+  });
+}
+
+function initOutlierTable() {
+  const table = document.getElementById('outlierTable');
+  DATA.outlier_summary.forEach(d => {
+    const tr = document.createElement('tr');
+    const loBUs = d.lo_bu ? d.lo_bu.slice(0,2).map(b => `${b[0]}(${b[1]})`).join(', ') : '-';
+    const loClass = d.lo_n > 0 ? 'red' : '';
+    const hiClass = d.hi_n > 0 ? 'green' : '';
+    tr.innerHTML = `<td><b>${d.qid}</b></td><td>${d.label}</td><td>${d.mean}</td><td>${d.sd}</td>
+      <td>${d.lo_n > 0 ? `<span class="badge red">${d.lo_n} คน (${(d.lo_n/296*100).toFixed(1)}%)</span>` : '—'}</td>
+      <td>${d.hi_n > 0 ? `<span class="badge green">${d.hi_n} คน (${(d.hi_n/296*100).toFixed(1)}%)</span>` : '—'}</td>
+      <td style="font-size:11px;">${loBUs || '-'}</td>`;
+    table.appendChild(tr);
+  });
+}
+
+// ============= TAB LOGIC =============
+const tabMap = { demo:'tab-demo', org:'tab-org', behavior:'tab-behavior', qualitative:'tab-qualitative', change:'tab-change', outliers:'tab-outliers', findings:'tab-findings' };
+let tabInited = {};
+
+function showTab(name) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(tabMap[name]).classList.add('active');
+  document.querySelectorAll('.tab').forEach(t => { if (t.getAttribute('onclick').includes(`'${name}'`)) t.classList.add('active'); });
+  if (!tabInited[name]) {
+    tabInited[name] = true;
+    if (name === 'demo') initDemoCharts();
+    if (name === 'org') renderOrgCharts();
+    if (name === 'behavior') initBehaviorCharts();
+    if (name === 'qualitative') initQualCharts();
+    if (name === 'change') initQ23Charts();
+    if (name === 'outliers') initOutlierTable();
+  }
+}
+
+// Init first tab
+initDemoCharts();
+tabInited['demo'] = true;
+</script>
+</body>
+</html>
